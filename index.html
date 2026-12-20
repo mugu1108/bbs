@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>掲示板</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-white text-gray-800 antialiased">
+
+<header class="bg-green-600 text-white">
+  <h1 class="max-w-xl mx-auto px-4 py-5 text-xl font-bold">掲示板</h1>
+</header>
+
+<main class="max-w-xl mx-auto px-4 py-6 space-y-6">
+  <form id="form" class="space-y-3">
+    <input id="name" maxlength="20" placeholder="名前（省略で名無しさん）" autocomplete="nickname"
+      class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500">
+    <textarea id="body" rows="3" maxlength="500" placeholder="メッセージを入力"
+      class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 resize-y"></textarea>
+    <div class="flex items-center justify-between">
+      <span class="text-xs text-gray-400"><span id="count">0</span>/500 ・ Ctrl+Enter で投稿</span>
+      <button id="btn" disabled
+        class="rounded-lg bg-green-600 hover:bg-green-700 text-white text-sm font-semibold px-5 py-2 transition disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed">
+        投稿
+      </button>
+    </div>
+  </form>
+
+  <ul id="list" class="divide-y divide-gray-100 border-t border-gray-100"></ul>
+</main>
+
+<script>
+const KEY = 'bbs-posts';
+const $ = (id) => document.getElementById(id);
+const esc = (s) => s.replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let posts = JSON.parse(localStorage.getItem(KEY) || '[]');
+$('name').value = localStorage.getItem('bbs-name') || '';
+
+const ago = (t) => {
+  const s = (Date.now() - t) / 1000;
+  if (s < 60) return 'たった今';
+  if (s < 3600) return Math.floor(s / 60) + '分前';
+  if (s < 86400) return Math.floor(s / 3600) + '時間前';
+  return new Date(t).toLocaleDateString('ja-JP');
+};
+
+function render() {
+  $('list').innerHTML = posts.length
+    ? posts.map((p) => `
+      <li class="py-4 group">
+        <div class="flex items-baseline gap-2 text-xs text-gray-500">
+          <span class="font-semibold text-green-700">${esc(p.name)}</span>
+          <span>${ago(p.t)}</span>
+          <button data-id="${p.id}" class="del ml-auto text-gray-300 hover:text-red-500 focus:text-red-500 transition" aria-label="削除">削除</button>
+        </div>
+        <p class="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed">${esc(p.body)}</p>
+      </li>`).join('')
+    : '<li class="py-12 text-center text-sm text-gray-400">まだ投稿がありません。最初の一言をどうぞ。</li>';
+}
+
+const persist = () => localStorage.setItem(KEY, JSON.stringify(posts));
+const sync = () => {
+  const n = $('body').value.trim().length;
+  $('count').textContent = $('body').value.length;
+  $('btn').disabled = n === 0;
+};
+
+function submit() {
+  const body = $('body').value.trim();
+  if (!body) return;
+  const name = $('name').value.trim();
+  localStorage.setItem('bbs-name', name);
+  posts.unshift({ id: Date.now(), name: name || '名無しさん', body, t: Date.now() });
+  persist(); render();
+  $('body').value = ''; sync(); $('body').focus();
+}
+
+$('form').addEventListener('submit', (e) => { e.preventDefault(); submit(); });
+$('body').addEventListener('input', sync);
+$('body').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submit(); } });
+$('list').addEventListener('click', (e) => {
+  const b = e.target.closest('.del'); if (!b) return;
+  if (!confirm('この投稿を削除しますか？')) return;
+  posts = posts.filter((p) => p.id !== +b.dataset.id);
+  persist(); render();
+});
+
+render(); sync();
+setInterval(render, 60000);
+</script>
+</body>
+</html>
